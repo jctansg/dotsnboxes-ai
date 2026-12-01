@@ -43,14 +43,42 @@ const A=2;                    /* the AI */
 const EMPTY=0;
 const LETTERS='ABCDE';
 
+/**
+Create a fresh edge array with every slot EMPTY.
+@returns {number[]} edge owners, length EDGES
+ */
 function newEdges(){ return new Array(EDGES).fill(EMPTY); }
+/**
+Create a fresh box-ownership array with every slot EMPTY.
+@returns {number[]} box owners (P/A/EMPTY), length BOXES
+ */
 function newBoxes(){ return new Array(BOXES).fill(EMPTY); }
+/**
+Edge index of the horizontal edge along the top of box (r,c).
+@param {number} r - box row 0..BN-1
+@param {number} c - box col 0..BN-1
+@returns {number} edge index
+ */
 function hIdx(r,c){ return r*(DOTS-1)+c; }
+/**
+Edge index of the vertical edge along the left of box (r,c).
+@param {number} r - box row 0..BN-1
+@param {number} c - box col 0..BN-1
+@returns {number} edge index
+ */
 function vIdx(r,c){ return HCOUNT+r*DOTS+c; }
-/* Edges are numbered 0..19 horizontal (row-major over the 4×5 grid) then
-   20..39 vertical — the split at HCOUNT is what isH relies on. */
+/**
+Whether an edge index is horizontal.
+Edges are numbered 0..19 horizontal (row-major) then 20..39 vertical.
+@param {number} i - edge index
+@returns {boolean}
+ */
 function isH(i){ return i<HCOUNT; }
-/* An edge as the two dots it joins: [row1, col1, row2, col2]. */
+/**
+Grid coordinates of the two dots an edge joins.
+@param {number} i - edge index
+@returns {number[]} [r1, c1, r2, c2]
+ */
 function edgeDots(i){
   if(isH(i)){
     const r=(i/(DOTS-1))|0, c=i%(DOTS-1);
@@ -59,12 +87,44 @@ function edgeDots(i){
   const j=i-HCOUNT, r=(j/DOTS)|0, c=j%DOTS;
   return [r,c,r+1,c];
 }
+/**
+Human-readable dot label such as "C4" (column letter + 1-based row).
+@param {number} r - row 0..DOTS-1
+@param {number} c - col 0..DOTS-1
+@returns {string}
+ */
 function dotName(r,c){ return LETTERS.charAt(c)+(r+1); }
+/**
+Edge name in "D2-D3" form, as shown to the model and in aria labels.
+@param {number} i - edge index
+@returns {string}
+ */
 function edgeName(i){ const d=edgeDots(i); return dotName(d[0],d[1])+'-'+dotName(d[2],d[3]); }
+/**
+Box index for grid position (r,c).
+@param {number} r - row 0..BN-1
+@param {number} c - col 0..BN-1
+@returns {number}
+ */
 function boxIdx(r,c){ return r*BN+c; }
+/**
+Inverse of boxIdx.
+@param {number} b - box index
+@returns {number[]} [row, col]
+ */
 function boxRC(b){ return [(b/BN)|0, b%BN]; }
+/**
+The four edge indices surrounding box (r,c).
+@param {number} r - box row
+@param {number} c - box col
+@returns {number[]}
+ */
 function boxEdges(r,c){ return [hIdx(r,c),hIdx(r+1,c),vIdx(r,c),vIdx(r,c+1)]; }
-/* Boxes touching an edge — border edges touch only one box, interior two. */
+/**
+Boxes an edge borders — border edges touch one box, interior edges two.
+@param {number} i - edge index
+@returns {number[]} box indices
+ */
 function edgeBoxes(i){
   const d=edgeDots(i), r=d[0], c=d[1], out=[];
   if(isH(i)){
@@ -76,13 +136,25 @@ function edgeBoxes(i){
   }
   return out;
 }
+/**
+Count of still-empty sides of box (r,c).
+@param {number[]} edges - edge owners
+@param {number} r - box row
+@param {number} c - box col
+@returns {number} 0..4
+ */
 function openSides(edges,r,c){
   const sides=boxEdges(r,c);
   let n=0;
   for(let k=0;k<4;k++) if(edges[sides[k]]===EMPTY) n++;
   return n;
 }
-/* Unowned boxes whose four sides are all drawn. */
+/**
+Unowned boxes whose four sides are all drawn (ready to be claimed).
+@param {number[]} edges
+@param {number[]} boxes
+@returns {number[]} box indices
+ */
 function closedBoxes(edges,boxes){
   const out=[];
   for(let r=0;r<BN;r++) for(let c=0;c<BN;c++){
@@ -92,7 +164,15 @@ function closedBoxes(edges,boxes){
   }
   return out;
 }
-/* Draw edge i for `who`. Mutates both arrays; returns what it claimed. */
+/**
+Draw edge i for `who` and claim any boxes it closes. Pure rules function.
+Mutates both arrays. No-op (drawn:false) on out-of-range or occupied edge.
+@param {number[]} edges
+@param {number[]} boxes
+@param {number} who - P or A
+@param {number} i - edge index
+@returns {{drawn: boolean, claimed: number[]}}
+ */
 function drawEdge(edges,boxes,who,i){
   if(!(i>=0 && i<EDGES) || edges[i]!==EMPTY) return {drawn:false,claimed:[]};
   edges[i]=who;
@@ -100,19 +180,40 @@ function drawEdge(edges,boxes,who,i){
   for(let k=0;k<claimed.length;k++) boxes[claimed[k]]=who;
   return {drawn:true,claimed:claimed};
 }
+/**
+Indices of all still-open edges.
+@param {number[]} edges
+@returns {number[]}
+ */
 function legalEdges(edges){
   const out=[];
   for(let i=0;i<EDGES;i++) if(edges[i]===EMPTY) out.push(i);
   return out;
 }
+/**
+How many boxes `who` has claimed.
+@param {number[]} boxes
+@param {number} who - P or A
+@returns {number}
+ */
 function boxCount(boxes,who){
   let n=0;
   for(let i=0;i<BOXES;i++) if(boxes[i]===who) n++;
   return n;
 }
+/**
+Whether every edge has been drawn (game over).
+@param {number[]} edges
+@returns {boolean}
+ */
 function isComplete(edges){ return edges.indexOf(EMPTY)<0; }
 
-/* Edges that would claim at least one unowned box right now. */
+/**
+Edges that would claim at least one unowned box if drawn now.
+@param {number[]} edges
+@param {number[]} boxes
+@returns {number[]} edge indices
+ */
 function completingEdges(edges,boxes){
   const out=[];
   const legal=legalEdges(edges);
@@ -125,6 +226,13 @@ function completingEdges(edges,boxes){
   }
   return out;
 }
+/**
+How many boxes edge i would claim if drawn now (0, 1 or 2).
+@param {number[]} edges
+@param {number[]} boxes
+@param {number} i - edge index
+@returns {number}
+ */
 function boxesClaimedBy(edges,boxes,i){
   const near=edgeBoxes(i);
   let n=0;
@@ -134,8 +242,15 @@ function boxesClaimedBy(edges,boxes,i){
   }
   return n;
 }
-/* Would drawing i leave the opponent a third side to close? Simulated on a
-   copy with a placeholder owner — only the shape matters, not the colour. */
+/**
+Would drawing i leave the opponent a box with exactly one open side?
+Simulated on a copy with a placeholder owner — only the shape matters,
+not the colour.
+@param {number[]} edges
+@param {number[]} boxes
+@param {number} i - edge index
+@returns {boolean}
+ */
 function handsBox(edges,boxes,i){
   const e=edges.slice();
   e[i]=P;                       /* the owner is irrelevant to the shape */
@@ -145,9 +260,15 @@ function handsBox(edges,boxes,i){
   }
   return false;
 }
-/* Simulates the greedy "take every box on offer" run-off on a copy of the
-   board — used to price how many boxes an opponent would collect if given
-   the move. The BOXES guard caps the loop on any pathological input. */
+/**
+Simulates the greedy "take every box on offer" run-off for `who` on a copy
+of the board — prices how many boxes an opponent collects if given the move.
+The BOXES guard caps the loop on pathological input.
+@param {number[]} edges
+@param {number[]} boxes
+@param {number} who - P or A
+@returns {number} boxes `who` would take
+ */
 function cascade(edges,boxes,who){
   const e=edges.slice(), b=boxes.slice();
   let taken=0, guard=0;
@@ -165,8 +286,19 @@ function cascade(edges,boxes,who){
   }
   return taken;
 }
+/**
+Uniformly random element of a non-empty list.
+@param {Array} list
+@returns {*}
+ */
 function pickOne(list){ return list[(Math.random()*list.length)|0]; }
-/* Boxes that gain a second side when i is drawn — safe chain building. */
+/**
+Boxes that would gain a second side when i is drawn — safe chain building.
+@param {number[]} edges
+@param {number[]} boxes
+@param {number} i - edge index
+@returns {number}
+ */
 function setupCount(edges,boxes,i){
   const e=edges.slice();
   e[i]=P;
@@ -178,8 +310,15 @@ function setupCount(edges,boxes,i){
   }
   return n;
 }
-/* The built-in opponent: take every box on offer, never hand over a third
-   side while a safe edge exists, and give away the shortest chain when forced. */
+/**
+Pick the built-in opponent's edge.
+Policy: take every box on offer; else prefer safe edges that build chains;
+else give away the shortest chain (lowest opponent cascade).
+@param {number[]} edges
+@param {number[]} boxes
+@param {number} who - P or A
+@returns {number} edge index, or -1 when no legal edge remains
+ */
 function localMove(edges,boxes,who){
   const mine=completingEdges(edges,boxes);
   if(mine.length){
@@ -220,12 +359,27 @@ function localMove(edges,boxes,who){
   return pickOne(worst);
 }
 
-/* Parse "D2-D3", "D2 to D3", "C4 D4" or {a,b} / {from,to} / {r1,c1,r2,c2}. */
+/**
+Parse a dot label like "D2" into grid coordinates.
+@param {*} value - string such as "D2"
+@returns {number[]|null} [row, col], or null when unparseable
+ */
 function parseDot(value){
   const m=String(value).toUpperCase().trim().match(/^([A-E])\s?([1-5])$/);
   if(!m) return null;
   return [Number(m[2])-1, LETTERS.indexOf(m[1])];
 }
+/**
+Resolve two dot coordinates to an open edge index.
+Returns -1 unless the dots are horizontal/vertical neighbours and the
+edge between them is still EMPTY.
+@param {number} r1 - row of first dot
+@param {number} c1 - col of first dot
+@param {number} r2 - row of second dot
+@param {number} c2 - col of second dot
+@param {number[]} edges - current edge owners
+@returns {number} edge index or -1
+ */
 function edgeFromDots(r1,c1,r2,c2,edges){
   if(!(r1>=0&&r1<DOTS&&c1>=0&&c1<DOTS&&r2>=0&&r2<DOTS&&c2>=0&&c2<DOTS)) return -1;
   if(r1===r2 && Math.abs(c1-c2)===1){
@@ -238,6 +392,14 @@ function edgeFromDots(r1,c1,r2,c2,edges){
   }
   return -1;
 }
+/**
+Best-effort parse of a model/edge reply into an open edge index.
+Accepts "D2-D3", "D2 to D3", "C4 D4", or objects like {a,b}, {from,to},
+{edge}, {move} or {r1,c1,r2,c2}.
+@param {*} value - raw reply value
+@param {number[]} edges - current edge owners
+@returns {number} edge index or -1
+ */
 function matchEdge(value,edges){
   if(value==null) return -1;
   if(typeof value==='object'){
@@ -268,28 +430,71 @@ function matchEdge(value,edges){
 /* ------------------------------------------------------------------ *
  * Config (same conventions as the other aikit tools)
  * ------------------------------------------------------------------ */
+/**
+querySelector shorthand.
+@param {string} s - CSS selector
+@param {ParentNode} [r] - search root (defaults to document)
+@returns {Element|null}
+ */
 const $=(s,r)=>(r||document).querySelector(s);
+/**
+querySelectorAll shorthand returning a real array.
+@param {string} s - CSS selector
+@param {ParentNode} [r] - search root (defaults to document)
+@returns {Element[]}
+ */
 const $$=(s,r)=>Array.from((r||document).querySelectorAll(s));
+/**
+HTML-escape a value for safe interpolation into markup.
+@param {*} s - value to escape (null/undefined become empty string)
+@returns {string} escaped string
+ */
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/**
+Promise-based delay.
+@param {number} ms - milliseconds
+@returns {Promise<void>} resolves after ms
+ */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 const LS_KEY='dotsnboxes-ai';
 const DEFAULT_CFG={baseUrl:'',apiKey:'',model:'',temperature:0.2};
 const S={cfg:Object.assign({},DEFAULT_CFG)};
 
+/**
+Persist S.cfg under LS_KEY. Silently ignores quota/serialization errors
+(private mode) — the session still works without storage.
+@returns {void}
+ */
 function saveCfg(){ try{ localStorage.setItem(LS_KEY,JSON.stringify({cfg:S.cfg})); }catch(e){} }
+/**
+Load S.cfg from localStorage, merged over DEFAULT_CFG.
+Corrupt or missing JSON is ignored; fields keep their defaults.
+@returns {void}
+ */
 function loadCfg(){
   let d=null;
   try{ d=JSON.parse(localStorage.getItem(LS_KEY)||'null'); }catch(e){ d=null; }
   if(d && d.cfg) S.cfg=Object.assign({},DEFAULT_CFG,d.cfg);
 }
-/* apiKey is only mandatory for api.openai.com; self-hosted gateways may be open. */
+/**
+Whether an AI endpoint can actually be called.
+apiKey is only mandatory for api.openai.com; self-hosted gateways may be
+open.
+@returns {boolean}
+ */
 function modelReady(){
   const c=S.cfg;
   if(!String(c.baseUrl||'').trim() || !String(c.model||'').trim()) return false;
   if(c.apiKey && c.apiKey.trim()) return true;
   return !/api\.openai\.com/i.test(c.baseUrl);
 }
+/**
+Normalize a user-pasted base URL into a .../chat/completions endpoint.
+Accepts a bare host, a /vN base, or a full completions URL.
+@param {string} raw - configured baseUrl
+@returns {string} endpoint URL, or '' for empty input
+ */
 function resolveEndpoint(raw){
   let u=String(raw||'').trim().replace(/\s+/g,'');
   if(!u) return '';
@@ -298,14 +503,27 @@ function resolveEndpoint(raw){
   if(/\/v\d+[a-z0-9]*$/i.test(u)) return u+'/chat/completions';
   return u+'/v1/chat/completions';
 }
+/**
+OpenAI-style /models URL derived from the configured baseUrl.
+@returns {string}
+ */
 function modelsEndpoint(){ return resolveEndpoint(S.cfg.baseUrl).replace(/\/chat\/completions$/i,'')+'/models'; }
+/**
+Build request headers: JSON content type plus Bearer auth when a key is set.
+@param {object} cfg - settings record
+@returns {object} headers map
+ */
 function authHeaders(cfg){
   const h={'Content-Type':'application/json'};
   if(cfg.apiKey && cfg.apiKey.trim()) h.Authorization='Bearer '+cfg.apiKey.trim();
   return h;
 }
-/* fetch rejects with TypeError on network failure and AbortError on timeout —
-   map both to friendly messages before the generic fallback. */
+/**
+Map a fetch/chat failure to a localized, user-friendly message.
+fetch rejects with TypeError on network failure and AbortError on timeout.
+@param {*} err - thrown error (may carry .status/.name/.message)
+@returns {string}
+ */
 function describeFetchError(err){
   if(err && err.name==='AbortError') return t('err.timeout');
   if(err && err.status) return err.message;
@@ -313,6 +531,14 @@ function describeFetchError(err){
   return (err && err.message) || t('err.generic');
 }
 
+/**
+POST one chat-completions request and return the assistant text.
+@param {Array} messages - chat message list
+@param {object} [opts] - overrides: temperature, maxTokens
+@returns {Promise<string>} trimmed assistant content
+@throws {Error} localized message on missing endpoint, HTTP error,
+non-JSON body, empty reply, or the 25s abort timeout
+ */
 async function chat(messages,opts){
   opts=opts||{};
   const url=resolveEndpoint(S.cfg.baseUrl);
@@ -379,6 +605,10 @@ const G={
 };
 let aiTimer=null;
 
+/**
+Serializable copy of the mutable game fields, for undo.
+@returns {object} snapshot
+ */
 function snapshot(){
   return {
     edges:G.edges.slice(),
@@ -388,6 +618,11 @@ function snapshot(){
     turn:G.turn
   };
 }
+/**
+Overwrite G's board fields from a snapshot() result.
+@param {object} s - snapshot object
+@returns {void}
+ */
 function restore(s){
   G.edges=s.edges.slice();
   G.boxes=s.boxes.slice();
@@ -395,18 +630,37 @@ function restore(s){
   G.lastDraw=s.lastDraw;
   G.turn=s.turn;
 }
+/**
+Push a snapshot onto G.stack (one per human turn, see turnMarked).
+@returns {void}
+ */
 function pushSnapshot(){ G.stack.push(snapshot()); }
 
+/**
+Map a player (P/A) to the human's chosen colour scheme.
+@param {number} who - P or A
+@returns {string} 'ember' or 'tide'
+ */
 function edgeColour(who){ return (who===P) === (G.you==='ember') ? 'ember' : 'tide'; }
 
 /* ------------------------------------------------------------------ *
  * Rendering
  * ------------------------------------------------------------------ */
+/**
+SVG coordinates of an edge's endpoints (dots sit on integer grid points).
+@param {number} i - edge index
+@returns {number[]} [x1, y1, x2, y2]
+ */
 function edgeXY(i){
   const d=edgeDots(i);
   return [d[1],d[0],d[3],d[2]];
 }
 
+/**
+Rebuild the SVG board: claimed boxes, open-edge guides, drawn edges,
+dots, and clickable/keyboard edge hit-areas.
+@returns {void} Side effect: sets #board.innerHTML.
+ */
 function renderBoard(){
   const out=[];
   for(let r=0;r<BN;r++) for(let c=0;c<BN;c++){
@@ -446,6 +700,11 @@ function renderBoard(){
   $('#boardBox').classList.toggle('done',G.phase==='over');
 }
 
+/**
+Update the turn chip/subtitle, AI note/thought line, score counters,
+and undo-button state for the current phase.
+@returns {void} Side effects: writes several DOM nodes.
+ */
 function renderStatus(){
   const dot=$('#turnDot'), chip=$('#turnChip'), sub=$('#turnSub');
   if(G.phase==='start'){
@@ -482,6 +741,10 @@ function renderStatus(){
   $('#undoBtn').title=t('undo.btn.title');
 }
 
+/**
+Full repaint: renderBoard() + renderStatus().
+@returns {void}
+ */
 function render(){
   renderBoard();
   renderStatus();
@@ -490,6 +753,13 @@ function render(){
 /* ------------------------------------------------------------------ *
  * Play
  * ------------------------------------------------------------------ */
+/**
+Attempt to draw edge i for the human.
+Ignored unless it is the human's turn and the edge is open; toasts on
+illegal input. Claimed boxes keep the turn; otherwise hands over to the AI.
+@param {number} i - edge index
+@returns {void}
+ */
 function humanDraw(i){
   if(G.phase!=='play' || G.turn!==P) return;
   if(!(i>=0 && i<EDGES)) return;
@@ -512,6 +782,11 @@ function humanDraw(i){
   beginAI();
 }
 
+/**
+Switch to the AI turn: set busy state and schedule aiTurn after a short
+delay so the UI paints the "AI thinking" state first.
+@returns {void}
+ */
 function beginAI(){
   G.phase='busy';
   G.turn=A;
@@ -523,9 +798,13 @@ function beginAI(){
   aiTimer=setTimeout(function(){ aiTurn(); },420);
 }
 
-/* A claim keeps the turn with the same player, so this loops until the AI
-   draws a non-scoring edge; the model is only asked for the first edge of a
-   chain — follow-up claims are forced anyway. */
+/**
+Run the AI's turn loop until it draws a non-scoring edge.
+The model is only asked for the first edge of a claim chain — follow-up
+claims are forced, so they use localMove. Falls back to localMove on any
+model/endpoint failure.
+@returns {Promise<void>} resolves when the turn returns to the human
+ */
 async function aiTurn(){
   if(G.phase!=='busy') return;
   let chain=0;
@@ -580,6 +859,11 @@ async function aiTurn(){
   render();
 }
 
+/**
+Populate the end-of-game dialog (kicker, headline, body, hint) from the
+final box counts and winner.
+@returns {void} Side effect: writes #end* elements.
+ */
 function fillEnd(){
   const you=boxCount(G.boxes,P), ai=boxCount(G.boxes,A);
   const wonBy=G.wonBy;
@@ -593,6 +877,11 @@ function fillEnd(){
   $('#endHint').textContent=t(wonBy===0?'end.hintDraw':(wonBy===P?'end.hintGood':'end.hintBad'));
 }
 
+/**
+Finalize the game once all edges are drawn: winner is whoever holds more
+boxes; an exact split is a draw.
+@returns {void} Side effects: sets G.phase/'over', shows #endDialog.
+ */
 function endGame(){
   clearTimeout(aiTimer);
   const you=boxCount(G.boxes,P), ai=boxCount(G.boxes,A);
@@ -607,8 +896,11 @@ function endGame(){
   $('#endClose').focus();
 }
 
-/* Stack holds one snapshot per human turn (see turnMarked), so undo rewinds
-   the whole turn including any chained claims the human made. */
+/**
+Pop the last turn snapshot and rewind the board to before that human turn
+(including any chained claims). Toasts when the stack is empty.
+@returns {void}
+ */
 function undo(){
   clearTimeout(aiTimer);
   if(!G.stack.length){ toast(t('toast.nothingUndo')); return; }
@@ -625,10 +917,20 @@ function undo(){
   toast(t('toast.undone'));
 }
 
+/**
+Mark one pick button pressed and its siblings unpressed.
+@param {string} rowSel - selector of the button row container
+@param {Element} btn - the clicked button
+@returns {void} Side effect: toggles aria-pressed attributes.
+ */
 function setPick(rowSel,btn){
   $$(rowSel+' .pickBtn').forEach(function(b){ b.setAttribute('aria-pressed', b===btn?'true':'false'); });
 }
 
+/**
+Reset all game state and show the start overlay.
+@returns {void}
+ */
 function showStart(){
   clearTimeout(aiTimer);
   G.phase='start';
@@ -650,6 +952,11 @@ function showStart(){
   $('#startBtn').focus();
 }
 
+/**
+Read the colour/first-player pick buttons, reset the board, and begin play.
+The AI moves first when "AI" is picked as first player.
+@returns {void}
+ */
 function startGame(){
   const colour=$('#colourRow [aria-pressed="true"]');
   const first=$('#firstRow [aria-pressed="true"]');
@@ -686,6 +993,12 @@ const AI_SYSTEM=[
   'Reply with one JSON object and nothing else: {"a":"<first dot>","b":"<second dot>","thought":"<12 words at most>"}'
 ].join('\n');
 
+/**
+Build the user prompt describing board state for the model.
+Lists open edges, edges that close a box now, and edges that would gift
+the human a box (the ones to avoid).
+@returns {string} prompt text
+ */
 function aiPrompt(){
   const open=legalEdges(G.edges).map(edgeName);
   const mine=completingEdges(G.edges,G.boxes);
@@ -707,6 +1020,13 @@ function aiPrompt(){
   ].join('\n');
 }
 
+/**
+Best-effort parse of a model reply into {edge, thought}.
+Tolerates code fences and prose; accepts several JSON key spellings and
+falls back to the first "A1-B2"-style pair found in the text.
+@param {*} raw - raw model reply
+@returns {{edge: *, thought: string}}
+ */
 function parseEdgeReply(raw){
   const s=String(raw||'').replace(/```(?:json)?/gi,'');
   let obj=null;
@@ -736,6 +1056,13 @@ function parseEdgeReply(raw){
   return {edge:edge,thought:String(thought).slice(0,160)};
 }
 
+/**
+Ask the model for one edge, validating every reply against legalEdges.
+Up to 3 attempts; rejected replies are fed back into the message list so
+the model can correct itself.
+@returns {Promise<{i: number, thought: string}|null>} validated edge index,
+or null when all attempts fail
+ */
 async function requestModelEdge(){
   const msgs=[
     {role:'system',content:AI_SYSTEM+AI_LANG_NOTE},
@@ -763,6 +1090,12 @@ async function requestModelEdge(){
  * Toast & settings
  * ------------------------------------------------------------------ */
 let toastTimer=null;
+/**
+Show a transient toast message; auto-hides after ms.
+@param {string} msg - message text
+@param {number} [ms=2600] - visible duration
+@returns {void} Side effect: writes #toast, resets its timer.
+ */
 function toast(msg,ms){
   const el=$('#toast');
   el.textContent=msg;
@@ -771,6 +1104,10 @@ function toast(msg,ms){
   toastTimer=setTimeout(function(){ el.classList.remove('show'); },ms||2600);
 }
 
+/**
+Update header/settings-button state from modelReady() and S.cfg.
+@returns {void} Side effects: writes several DOM nodes.
+ */
 function syncAiLabels(){
   const ready=modelReady();
   const name=ready ? String(S.cfg.model||'AI') : t('ai.statusLocal');
@@ -785,6 +1122,10 @@ function syncAiLabels(){
     : t('ai.lineLocal');
 }
 
+/**
+Populate the settings form from S.cfg and show the sheet.
+@returns {void}
+ */
 function openSettings(){
   $('#cfgUrl').value=S.cfg.baseUrl||'';
   $('#cfgKey').value=S.cfg.apiKey||'';
@@ -800,8 +1141,17 @@ function openSettings(){
   $('#toggleKey').textContent=t('settings.show');
   $('#settingsSheet').hidden=false;
 }
+/**
+Hide the settings sheet.
+@returns {void}
+ */
 function closeSettings(){ $('#settingsSheet').hidden=true; }
 
+/**
+Read the settings form into S.cfg, persist it, refresh labels, close the
+sheet, and toast whether a model endpoint is now ready.
+@returns {void}
+ */
 function saveSettings(){
   S.cfg={
     baseUrl:$('#cfgUrl').value.trim()||DEFAULT_CFG.baseUrl,
@@ -815,6 +1165,11 @@ function saveSettings(){
   toast(modelReady() ? t('toast.savedAI',{model:S.cfg.model}) : t('toast.savedLocal'));
 }
 
+/**
+Send a trivial chat request using the form's values (not yet saved) and
+report ok/fail in #testResult. Restores S.cfg afterwards.
+@returns {Promise<void>}
+ */
 async function testConnection(){
   const btn=$('#testConn'), out=$('#testResult');
   const cfg={baseUrl:$('#cfgUrl').value.trim(),apiKey:$('#cfgKey').value,model:$('#cfgModel').value.trim(),temperature:0.2};
@@ -841,6 +1196,11 @@ async function testConnection(){
   }
 }
 
+/**
+GET the endpoint's /models list with current auth and render up to 60 ids
+as clickable chips that fill the model field.
+@returns {Promise<void>}
+ */
 async function fetchModels(){
   const btn=$('#fetchModels'), box=$('#modelChips');
   btn.disabled=true;
@@ -863,6 +1223,11 @@ async function fetchModels(){
 /* ------------------------------------------------------------------ *
  * Wiring & boot
  * ------------------------------------------------------------------ */
+/**
+Attach all DOM event handlers: board clicks/keys, buttons, dialogs,
+keyboard shortcuts, settings form, and end-game buttons.
+@returns {void}
+ */
 function wire(){
   $('#settingsBtn').onclick=openSettings;
   $('#connectBtn').onclick=openSettings;
@@ -936,6 +1301,11 @@ showStart();
     const langFull = langBtn.querySelector('.lang-full');
     const langCode = langBtn.querySelector('.lang-code');
     const curFile = location.pathname.split('/').pop() || 'index.html';
+/**
+Highlight the <li> matching the current page file and sync the button
+label (full name + code).
+@returns {void}
+ */
     const markLang = () => {
       langItems.forEach(li => {
         const on = li.dataset.value === curFile;
@@ -943,6 +1313,10 @@ showStart();
         if (on) { langFull.textContent = li.dataset.full; langCode.textContent = li.dataset.code; }
       });
     };
+/**
+Hide the language menu and reset aria-expanded.
+@returns {void}
+ */
     const closeLang = () => { langMenu.hidden = true; langBtn.setAttribute('aria-expanded', 'false'); };
     markLang();
     langBtn.addEventListener('click', e => {
@@ -957,6 +1331,11 @@ showStart();
   }
 
 /* ---------- Share ---------- */
+/**
+Share the current page via navigator.share, falling back to clipboard
+copy plus a toast when the API is unavailable or cancelled silently.
+@returns {Promise<void>}
+ */
 const sharePage=async ()=>{
   const data={title:document.title,url:location.href};
   try{
@@ -977,6 +1356,7 @@ const contactSheet = document.getElementById('contactSheet');
 const contactForm = document.getElementById('contactForm');
 const contactStatus = document.getElementById('contactStatus');
 const cfSend = document.getElementById('cfSend');
+/** Hide the contact dialog. @returns {void} */
 const closeContact = () => { if (contactSheet) contactSheet.hidden = true; };
 document.querySelectorAll('[data-contact-open]').forEach(btn => btn.addEventListener('click', () => {
   if (!contactSheet) return;
@@ -991,6 +1371,12 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && contactShe
 if (contactForm) contactForm.addEventListener('submit', async ev => {
   ev.preventDefault();
   if (cfSend.disabled) return;
+/**
+Show a contact-form status line styled ok/err.
+@param {string} msg - status text
+@param {boolean} ok - true for success styling
+@returns {void}
+ */
   const status = (msg, ok) => {
     contactStatus.hidden = false;
     contactStatus.textContent = msg;
