@@ -23,12 +23,11 @@
  * save compatibility).
  */
 
-import { t, applyStaticI18n } from './i18n.js';
-const AI_LANG_NAME={en:'English',zh:'Chinese',hi:'Hindi',es:'Spanish',fr:'French',id:'Indonesian',pt:'Portuguese',ru:'Russian',ar:'Arabic',ja:'Japanese',ko:'Korean',vn:'Vietnamese'}[(document.documentElement.lang||'en').slice(0,2).toLowerCase()]||'English';
+import { t } from '../lib/i18n.js';
+const AI_LANG_NAME={en:'English',zh:'Chinese',hi:'Hindi',es:'Spanish',fr:'French',id:'Indonesian',pt:'Portuguese',ru:'Russian',ar:'Arabic',ja:'Japanese',ko:'Korean',vn:'Vietnamese'}[(document.documentElement.dataset.lang||'en').slice(0,2).toLowerCase()]||'English';
 const AI_LANG_NOTE='\nWrite the "thought" field in '+AI_LANG_NAME+'.';
 
 
-applyStaticI18n();
 
 /* ===== RULES START ===== */
 /* Pure dots-and-boxes rules: no DOM, no settings, unit-testable on its own. */
@@ -1300,7 +1299,7 @@ showStart();
     const langItems = [...langMenu.querySelectorAll('li')];
     const langFull = langBtn.querySelector('.lang-full');
     const langCode = langBtn.querySelector('.lang-code');
-    const curFile = location.pathname.split('/').pop() || 'index.html';
+    const curLang = document.documentElement.dataset.lang || 'en';
 /**
 Highlight the <li> matching the current page file and sync the button
 label (full name + code).
@@ -1308,7 +1307,7 @@ label (full name + code).
  */
     const markLang = () => {
       langItems.forEach(li => {
-        const on = li.dataset.value === curFile;
+        const on = li.dataset.lang === curLang;
         li.setAttribute('aria-selected', on ? 'true' : 'false');
         if (on) { langFull.textContent = li.dataset.full; langCode.textContent = li.dataset.code; }
       });
